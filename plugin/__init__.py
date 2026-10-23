@@ -20,13 +20,16 @@ Falls back to FTS5-only if sqlite-vec/fastembed are unavailable.
 
 from __future__ import annotations
 
+import ctypes
 import datetime as dt
+import glob
 import json
 import logging
 import os
 import re
 import sqlite3
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -35,6 +38,61 @@ from typing import Any, Dict, List, Optional
 from agent.memory_provider import MemoryProvider
 
 logger = logging.getLogger(__name__)
+
+
+def _bootstrap_semantic_deps() -> None:
+    """Make sqlite-vec and fastembed importable.
+
+    They cannot live in hermes's sealed venv — fastembed pulls in `requests`,
+    which collides with the sealed copy and fails the build's collision check.
+    So they live in a side venv instead. Deployment *may* prepend that venv to
+    ``sys.path``, but the path is environment-specific and has drifted before,
+    leaving semantic search silently dead (no ``chunks_vec`` table, hybrid
+    search degrades to FTS-only). Probe the well-known locations ourselves so
+    the plugin works regardless of who deployed it.
+    """
+    try:
+        import sqlite_vec  # noqa: F401
+        return
+    except Exception:
+        pass
+
+    # onnxruntime (via fastembed) needs a recent libstdc++ when the host python
+    # is a nix build without one on its default loader path.
+    for lib in sorted(glob.glob("/nix/store/*-gcc-[0-9]*-lib/lib/libstdc++.so.6")):
+        try:
+            ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
+            break
+        except OSError:
+            continue
+
+    hermes_home = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    candidates: List[Path] = []
+    override = os.environ.get("SHMULSIDIAN_VENV")
+    if override:
+        candidates.append(Path(override))
+    candidates.append(hermes_home / "shmulsidian-venv")
+    # Container layouts: /data is the persistent state mount on the hermes
+    # container, /var/lib/hermes is the same state on a bare-metal install.
+    candidates.extend(
+        [
+            Path("/data/.hermes/shmulsidian-venv"),
+            Path("/var/lib/hermes/.hermes/shmulsidian-venv"),
+        ]
+    )
+
+    for venv in candidates:
+        if not venv.is_dir():
+            continue
+        for site in sorted(venv.glob("lib/python*/site-packages")):
+            if site.is_dir() and str(site) not in sys.path:
+                sys.path.insert(0, str(site))
+                logger.debug("shmulsidian: added %s to sys.path for semantic deps", site)
+                return
+    logger.debug("shmulsidian: no side venv found; semantic search will be unavailable")
+
+
+_bootstrap_semantic_deps()
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -258,6 +316,7 @@ class VaultIndex:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._embedder = None
         self._has_vec = False
+        self._needs_vec_backfill = False
         self._conn: Optional[sqlite3.Connection] = None
         self._init_lock = threading.Lock()
 
@@ -299,6 +358,11 @@ class VaultIndex:
                 USING fts5(text, content='chunks', content_rowid='id');
         """)
         # Try to create vec table (needs sqlite-vec extension)
+        vec_existed = bool(
+            c.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='chunks_vec'"
+            ).fetchone()
+        )
         try:
             c.enable_load_extension(True)
             import sqlite_vec
@@ -313,6 +377,11 @@ class VaultIndex:
             c.enable_load_extension(False)
             self._has_vec = False
             logger.debug("sqlite-vec not available; using FTS5-only search")
+        # A vec table that only just appeared has no embeddings for notes that
+        # were already indexed — reindex() skips anything whose mtime is
+        # unchanged, so without a backfill those notes stay invisible to
+        # semantic search forever.
+        self._needs_vec_backfill = self._has_vec and not vec_existed
         c.commit()
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
@@ -333,7 +402,13 @@ class VaultIndex:
         existing = dict(c.execute("SELECT path, mtime FROM notes").fetchall())
 
         to_remove = [p for p in existing if p not in current]
-        to_upsert = [p for p, m in current.items() if existing.get(p) != m]
+        if self._needs_vec_backfill:
+            # First run after semantic search came online: every note needs
+            # embeddings, not just the ones that changed.
+            to_upsert = list(current)
+            self._needs_vec_backfill = False
+        else:
+            to_upsert = [p for p, m in current.items() if existing.get(p) != m]
 
         for path in to_remove:
             self._delete_note(path)
