@@ -265,7 +265,16 @@ class VaultIndex:
         if self._conn is None:
             with self._init_lock:
                 if self._conn is None:
-                    self._conn = sqlite3.connect(str(self.db_path), timeout=30.0)
+                    # check_same_thread=False is required, not a shortcut: the
+                    # background reindex thread creates this connection while
+                    # search calls arrive on the agent's tool thread. Without it
+                    # every lookup raises "SQLite objects created in a thread
+                    # can only be used in that same thread". Safety comes from
+                    # SQLite itself — WAL plus busy_timeout — which CPython
+                    # builds with SQLITE_THREADSAFE=1 (serialized) for.
+                    self._conn = sqlite3.connect(
+                        str(self.db_path), timeout=30.0, check_same_thread=False
+                    )
                     self._conn.execute("PRAGMA journal_mode=WAL")
                     self._conn.execute("PRAGMA busy_timeout=30000")
                     self._migrate()
