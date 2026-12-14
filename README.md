@@ -68,3 +68,15 @@ hermes config set memory.provider shmulsidian
 | `shmulsidian_read` | Read a note by vault-relative path |
 | `shmulsidian_create` | Create a new note with frontmatter |
 | `shmulsidian_list` | List notes, optionally filtered by folder |
+
+## Home Manager
+
+Import `hermes-shmulsidian.homeManagerModules.default` (alias `homeModules.default`) and set:
+
+- `programs.hermes-shmulsidian.enable` — registers the plugin in `services.hermes-agent.extraPlugins` and installs the Hermes CLI.
+- `programs.hermes-shmulsidian.package` — plugin package (defaults to `packages.<system>.default`).
+- `programs.hermes-shmulsidian.vaultPath` — sets `SHMULSIDIAN_VAULT_PATH`; null keeps the `~/shmulsidian` default.
+
+The module imports hermes-agent's Home Manager module itself, so the host must not import it a second time.
+Provider selection (`services.hermes-agent.settings.memory.provider = "shmulsidian"`) and the daemon are host settings and are not configured here.
+Without a host-provisioned venv (`SHMULSIDIAN_VENV`), search falls back to FTS5 keyword only.

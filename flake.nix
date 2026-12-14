@@ -3,9 +3,13 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    hermes-agent = {
+      url = "github:NousResearch/hermes-agent";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, hermes-agent }:
     let
       supportedSystems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
@@ -30,6 +34,11 @@
           };
         }
       );
+
+      # Home Manager module (user-level). The plugin owns its dependency on
+      # hermes-agent (imports its HM module), so consumers need no extra wiring.
+      homeManagerModules.default = import ./home-manager.nix { inherit self hermes-agent; };
+      homeModules.default = import ./home-manager.nix { inherit self hermes-agent; };
 
       # NixOS module: adds the plugin to hermes-agent's extraPlugins,
       # provisions an isolated venv for sqlite-vec + fastembed (avoiding
