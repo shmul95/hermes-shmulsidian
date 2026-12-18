@@ -42,7 +42,9 @@ in {
     # Bridge to the pack: the one sanctioned intermediate mkDefault, so the
     # pack's own enable stays writable by the consumer.
     (lib.optionalAttrs (options.programs ? shmulsidian) {
-      programs.shmulsidian.enable = lib.mkDefault (cfg.enable && cfg.shmulsidian.enable);
+      # mkIf, not an unconditional value: shmulcode also bridges to this option, and two
+      # mkDefault values (true vs false) would conflict.
+      programs.shmulsidian.enable = lib.mkIf (cfg.enable && cfg.shmulsidian.enable) (lib.mkDefault true);
       programs.shmulsidian.vaultPath = mkIf (cfg.vaultPath != null) (lib.mkDefault cfg.vaultPath);
     })
   ];
