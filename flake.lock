@@ -136,7 +136,28 @@
     "root": {
       "inputs": {
         "hermes-agent": "hermes-agent",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "shmulsidian-pack": "shmulsidian-pack"
+      }
+    },
+    "shmulsidian-pack": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797572230,
+        "narHash": "sha256-tZ+iyFeJ1kIkJ1GiuITrZmESBDQx9X1+BGfYW5YGgs4=",
+        "owner": "shmul95",
+        "repo": "shmulsidian-pack",
+        "rev": "11fb867e4c849c9ad86ead63dd9f02bd26d7a1f7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "shmul95",
+        "repo": "shmulsidian-pack",
+        "type": "github"
       }
     },
     "uv2nix": {

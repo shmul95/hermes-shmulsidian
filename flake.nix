@@ -7,9 +7,13 @@
       url = "github:NousResearch/hermes-agent";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    shmulsidian-pack = {
+      url = "github:shmul95/shmulsidian-pack";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, hermes-agent }:
+  outputs = { self, nixpkgs, hermes-agent, shmulsidian-pack }:
     let
       supportedSystems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
@@ -37,8 +41,8 @@
 
       # Home Manager module (user-level). The plugin owns its dependency on
       # hermes-agent (imports its HM module), so consumers need no extra wiring.
-      homeManagerModules.default = import ./home-manager.nix { inherit self hermes-agent; };
-      homeModules.default = import ./home-manager.nix { inherit self hermes-agent; };
+      homeManagerModules.default = import ./home-manager.nix { inherit self hermes-agent shmulsidian-pack; };
+      homeModules.default = import ./home-manager.nix { inherit self hermes-agent shmulsidian-pack; };
 
       # NixOS module: adds the plugin to hermes-agent's extraPlugins,
       # provisions an isolated venv for sqlite-vec + fastembed (avoiding

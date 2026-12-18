@@ -1,0 +1,27 @@
+{
+  "extraPluginNames": [
+    "hermes-shmulsidian-0.1.0"
+  ],
+  "tmpfiles": [
+    "d /var/lib/hermes/.hermes/shmulsidian-venv 0755 hermes hermes -",
+    "d /var/lib/hermes/.hermes/plugins/shmulsidian-local 0755 hermes hermes -"
+  ],
+  "unit": {
+    "after": [
+      "systemd-tmpfiles-setup.service"
+    ],
+    "before": [
+      "hermes-agent.service"
+    ],
+    "description": "Provision shmulsidian isolated venv and patched plugin",
+    "serviceConfig": {
+      "ExecStart": "/nix/store/5mmfpqmb342gxflmc7digkrm0zx0kdgk-shmulsidian-semantic-setup",
+      "RemainAfterExit": true,
+      "Type": "oneshot"
+    },
+    "setupScriptText": "#!/nix/store/1cyiaq51190ixf0i9zs3rk4wqrfcxsvl-bash-5.3p20/bin/bash\nset -euo pipefail\nVENV=\"/var/lib/hermes/.hermes/shmulsidian-venv\"\nLOCAL=\"/var/lib/hermes/.hermes/plugins/shmulsidian-local\"\nSTORE_PLUGIN=\"/nix/store/fy44194ib1nld4dn2j3gq4vr65q43mx9-hermes-shmulsidian-0.1.0\"\nBOOTSTRAP=\"/nix/store/325hp0nw1zca7x8qwpmdy9v2bqr026mz-shmulsidian-bootstrap.py\"\n\n# 1. Create venv + install packages (skip if already done)\nif [ ! -f \"$VENV/bin/python3\" ]; then\n  echo \"shmulsidian: creating isolated venv at $VENV\"\n  /nix/store/bx4rkvpf3g4wcnr9dzk9fkxp9ajw8dv3-uv-0.13.10/bin/uv venv \"$VENV\" --python /nix/store/p1wbfmn34mww6vad5wghzjbay5msflv1-python3-3.12.16/bin/python3 2>/dev/null || \\\n  /nix/store/bx4rkvpf3g4wcnr9dzk9fkxp9ajw8dv3-uv-0.13.10/bin/uv venv \"$VENV\" 2>/dev/null\n  echo \"shmulsidian: installing sqlite-vec + fastembed\"\n  /nix/store/bx4rkvpf3g4wcnr9dzk9fkxp9ajw8dv3-uv-0.13.10/bin/uv pip install --python \"$VENV/bin/python3\" \\\n    sqlite-vec fastembed 2>/dev/null\nfi\n\n# 2. Copy plugin from nix store to writable location (skip if current)\nSTORE_HASH=$(/nix/store/g57zg1bh6jvpzvzdpn0x6dlkcdfh55wm-coreutils-9.12/bin/md5sum \"$STORE_PLUGIN/__init__.py\" | cut -d' ' -f1)\nif [ -f \"$LOCAL/__init__.py\" ]; then\n  LOCAL_HASH=$(/nix/store/g57zg1bh6jvpzvzdpn0x6dlkcdfh55wm-coreutils-9.12/bin/md5sum \"$LOCAL/__init__.py\" | cut -d' ' -f1)\n  if grep -q \"shmulsidian venv bootstrap\" \"$LOCAL/__init__.py\" 2>/dev/null; then\n    # Already patched — re-patch only if upstream source changed\n    if [ \"$LOCAL_HASH\" != \"$STORE_HASH\" ]; then\n      NEED_UPDATE=1\n    else\n      NEED_UPDATE=0\n    fi\n  else\n    NEED_UPDATE=1\n  fi\nelse\n  NEED_UPDATE=1\nfi\n\nif [ \"$NEED_UPDATE\" = \"1\" ]; then\n  echo \"shmulsidian: copying + patching plugin at $LOCAL\"\n  rm -rf \"$LOCAL\"\n  cp -a \"$STORE_PLUGIN\" \"$LOCAL\"\n  chmod -R u+w \"$LOCAL\"\n\n  # 3. Patch __init__.py: insert bootstrap after docstring + __future__ imports\n  /nix/store/b27pfnr0b9d0xqjfasrh6nr0lwpfp4zl-python3-3.14.10/bin/python3 -c \"\nimport re\ninit_path = '$LOCAL/__init__.py'\nbootstrap_path = '$BOOTSTRAP'\nwith open(init_path) as f:\n    content = f.read()\nwith open(bootstrap_path) as f:\n    bootstrap = f.read()\n# Find end of first triple-quoted docstring, then skip any\n# 'from __future__ import ...' lines (Python requires these\n# at the very top of the file).\nm = re.match(r'(\\\"\\\"\\\".*?\\\"\\\"\\\")\\s*(from __future__.*\\n)*', content, re.DOTALL)\nif m and 'shmulsidian venv bootstrap' not in content:\n    pos = m.end()\n    content = content[:pos] + '\\n' + bootstrap + '\\n' + content[pos:]\nwith open(init_path, 'w') as f:\n    f.write(content)\n\"\nfi\n\n# 4. Create symlink (shmulsidian → shmulsidian-local)\nif [ -L \"/var/lib/hermes/.hermes/plugins/shmulsidian\" ]; then\n  CURRENT=$(/nix/store/g57zg1bh6jvpzvzdpn0x6dlkcdfh55wm-coreutils-9.12/bin/readlink \"/var/lib/hermes/.hermes/plugins/shmulsidian\")\n  if [ \"$CURRENT\" = \"shmulsidian-local\" ]; then\n    echo \"shmulsidian: symlink already correct\"\n    exit 0\n  fi\nfi\necho \"shmulsidian: creating symlink shmulsidian -> shmulsidian-local\"\nln -sfn shmulsidian-local \"/var/lib/hermes/.hermes/plugins/shmulsidian\"\nchown -h hermes:hermes \"/var/lib/hermes/.hermes/plugins/shmulsidian\"\n\n",
+    "wantedBy": [
+      "hermes-agent.service"
+    ]
+  }
+}
