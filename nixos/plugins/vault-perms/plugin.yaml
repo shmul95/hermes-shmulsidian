@@ -1,0 +1,5 @@
+name: vault-perms
+version: 1.0.0
+description: "Make vault writes host-readable. write_file creates files with mktemp's 0600, which blocks the human owner from reading notes the creature files. This post_tool_call hook widens mode to 0664 (and hands ownership back to the vault owner when privileged) for writes under the knowledge-base root."
+author: cabanashmul
+kind: standalone

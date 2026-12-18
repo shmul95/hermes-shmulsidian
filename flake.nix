@@ -44,6 +44,15 @@
       homeManagerModules.default = import ./home-manager.nix { inherit self hermes-agent shmulsidian-pack; };
       homeModules.default = import ./home-manager.nix { inherit self hermes-agent shmulsidian-pack; };
 
+      # Generic Hermes pieces moved out of the host config (opt-in, separate from
+      # nixosModules.default so existing consumers are unaffected).
+      checks = forAllSystems (system: {
+        split = import ./tests/split.nix { flake = self; inherit system; };
+      });
+
+      nixosModules.container = import ./nixos/container.nix { inherit self; };
+      nixosModules.general = import ./nixos/general.nix { inherit self hermes-agent; };
+
       # NixOS module: adds the plugin to hermes-agent's extraPlugins,
       # provisions an isolated venv for sqlite-vec + fastembed (avoiding
       # collisions with Hermes's sealed nix venv), and patches the plugin

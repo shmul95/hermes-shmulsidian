@@ -1,0 +1,7 @@
+name: local-extract
+version: 1.0.0
+description: "Free local URL extraction — fetches the page with stdlib HTTP and strips HTML to plain text. No API key. Complements the free search-only backends (ddgs, brave-free, searxng) which cannot extract."
+author: cabanashmul
+kind: backend
+provides_web_providers:
+  - local-extract

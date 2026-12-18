@@ -44,7 +44,8 @@ in {
   default = {
     extraPluginNames = map (p: p.name or (builtins.baseNameOf (toString p))) c.services.hermes-agent.extraPlugins;
     unit = let u = c.systemd.services.shmulsidian-semantic; in {
-      inherit (u) description wantedBy before after serviceConfig;
+      inherit (u) description wantedBy before after;
+      serviceConfig = u.serviceConfig // { ExecStart = toString u.serviceConfig.ExecStart; };
       setupScriptText = builtins.readFile u.serviceConfig.ExecStart;
     };
     tmpfiles = lib.filter (r: lib.hasInfix "shmulsidian" r) c.systemd.tmpfiles.rules;
